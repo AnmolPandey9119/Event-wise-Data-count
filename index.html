@@ -82,6 +82,10 @@ tfoot td{font-weight:700;background:var(--tint);border-bottom:0}
 .wide td .sname{min-width:220px}
 .wide td .scount{width:110px}
 .wide p{margin-bottom:10px}
+.check{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-weight:600}
+.wide .check input{width:auto}
+.gone td{color:var(--bad);text-decoration:line-through}
+.head td{background:var(--tint);font-weight:700}
 [hidden]{display:none!important}
 @media(max-width:640px){.stats{grid-template-columns:1fr}main{padding:14px}.bar{padding:14px}h1{font-size:23px}.focus{display:none}.cat{min-width:160px}}
 </style>
@@ -124,6 +128,7 @@ tfoot td{font-weight:700;background:var(--tint);border-bottom:0}
         <button id="editCounts">Edit counts</button>
         <button id="editCats">Edit categories</button>
         <button id="rename">Rename</button>
+        <button id="clearAll" class="danger">Clear counts</button>
         <button id="remove" class="danger">Delete</button>
         <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
       </div>
@@ -160,13 +165,14 @@ tfoot td{font-weight:700;background:var(--tint);border-bottom:0}
     <p class="focus" id="catInfo"></p>
     <div id="focusBox"><input id="catFocus" maxlength="160" placeholder="Focus / sectors" aria-label="Focus or sectors"></div>
     <div class="scroll"><table id="showTable"></table></div>
-    <div class="row"><button class="primary" id="saveShows">Save</button><button id="addShow">Add show</button><button id="closeCat">Close</button></div>
+    <div class="row"><button class="primary" id="saveShows">Save</button><button id="addShow">Add show</button><button id="clearCat" class="danger">Clear this category</button><button id="closeCat">Close</button></div>
   </div>
 </div>
 <div class="overlay" id="importBox" hidden>
   <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="importTitle">
     <h3 id="importTitle">Check before importing</h3>
     <p class="focus" id="importInfo"></p>
+    <label class="check"><input type="checkbox" id="replaceMode" checked> Make these categories match the file (remove entries that are not in it)</label>
     <div class="scroll"><table id="importTable"></table></div>
     <div class="row"><button class="primary" id="doImport">Import</button><button id="cancelImport">Cancel</button></div>
   </div>
@@ -385,22 +391,39 @@ var api = {
     if (shows.length) ev.shows[catId] = shows;
     else { delete ev.shows[catId]; if (ev.cells[catId]) ev.cells[catId].adjust = 0; }
   },
-  importShows: function (id, list) {
-    var ev = findEvent(id), r = { added: 0, updated: 0 };
+  importShows: function (id, list, replace) {
+    var ev = findEvent(id), r = { added: 0, updated: 0, removed: 0 }, inFile = {};
     list.forEach(function (x) {
-      var name = text(x.name, 120), catName = text(x.category, 80);
-      var cat = ev.categories.filter(function (c) { return c.name.toLowerCase() === catName.toLowerCase(); })[0];
+      var name = text(x.name, 120), catName = text(x.category, 80), cat = findCategory(ev, catName);
       if (!cat) ev.categories.push(cat = { id: uid('c'), group: x.region, name: catName, focus: '' });
       var shows = ev.shows[cat.id] || (ev.shows[cat.id] = []);
       var old = shows.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+      (inFile[cat.id] || (inFile[cat.id] = {}))[name.toLowerCase()] = true;
       if (old) { old.count = num(x.count); r.updated++; }
       else { shows.push({ id: uid('s'), name: name, count: num(x.count) }); r.added++; }
     });
+    if (replace) Object.keys(inFile).forEach(function (k) {
+      var before = ev.shows[k].length;
+      ev.shows[k] = ev.shows[k].filter(function (s) { return inFile[k][s.name.toLowerCase()]; });
+      r.removed += before - ev.shows[k].length;
+      if (ev.cells[k]) ev.cells[k].adjust = 0;
+    });
     return r;
-  }
+  },
+  clearEvent: function (id) { var ev = findEvent(id); ev.shows = {}; ev.cells = {}; },
+  clearCategory: function (id, catId) { var ev = findEvent(id); delete ev.shows[catId]; delete ev.cells[catId]; }
 };
+/* "Domestic Others Shows" in Excel is the same category as "Domestic other shows" */
+function catKey(name) {
+  return String(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ')
+    .map(function (w) { return w.replace(/s$/, ''); }).join(' ');
+}
+function findCategory(ev, name) {
+  return ev.categories.filter(function (c) { return catKey(c.name) === catKey(name); })[0];
+}
 function call(name) {
   var args = [].slice.call(arguments, 1);
+  if (state.role !== 'admin') return Promise.reject(new Error('Only an admin can change data.'));
   return new Promise(function (ok) { ok(api[name].apply(null, args)); }).then(function (r) {
     box.dirty = true; persist(); return r;
   });
@@ -666,6 +689,20 @@ $('remove').onclick = function () {
     act(this, call('deleteEvent', state.open), 'Event deleted');
   }
 };
+$('clearAll').onclick = function () {
+  if (confirm('Clear every count and entry in "' + current().name + '"? Categories stay.') && discardOk()) {
+    state.mode = '';
+    act(this, call('clearEvent', state.open), 'Counts cleared');
+  }
+};
+$('clearCat').onclick = function () {
+  if (!confirm('Clear the count and all entries in "' + $('catTitle').textContent + '"?')) return;
+  var b = this; b.disabled = true;
+  call('clearCategory', state.open, state.cat).then(function () {
+    state.catDirty = false;
+    return load().then(function () { $('catBox').hidden = true; toast('Category cleared'); });
+  }).catch(fail).then(function () { b.disabled = false; });
+};
 function entry(tr, id, v) {
   var e = { categoryId: id, mode: v('.mode'), manual: v('.count'), url: v('.url'), tab: v('.tab') };
   var box = tr.querySelector('.count');
@@ -718,7 +755,7 @@ function openCat(id) {
   $('catInfo').textContent = c.group + ' \u00b7 ' + list.length + (list.length === 1 ? ' show' : ' shows') + ' \u00b7 ' + fmt(cellCount(ev, id)) + ' records' +
     (isAdmin ? '' : c.focus ? ' \u00b7 ' + c.focus : '');
   $('focusBox').hidden = !isAdmin; $('catFocus').value = c.focus;
-  $('saveShows').hidden = !isAdmin; $('addShow').hidden = !isAdmin;
+  $('saveShows').hidden = !isAdmin; $('addShow').hidden = !isAdmin; $('clearCat').hidden = !isAdmin;
   var head = '<thead><tr><th>Show / data name</th><th' + (isAdmin ? '' : ' class="n"') + '>Count</th>' + (isAdmin ? '<th></th>' : '') + '</tr></thead>';
   $('showTable').innerHTML = head + '<tbody>' + list.map(function (x) {
     return isAdmin ? showRow(x) : '<tr><td>' + esc(x.name) + '</td><td class="n">' + fmt(x.count) + '</td></tr>';
@@ -762,31 +799,47 @@ $('newCat').onclick = function () {
 /* ---------- Excel upload ---------- */
 var tidy = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
 
-/** Reads every tab that has a name column and a "Category" column. */
+/**
+ * Reads two layouts:
+ *  - summary tabs: category heading in the first column, then "File Name" and "Count of ..."
+ *  - flat lists: a name column, a count column and a "Category" column
+ */
 function parseBook(book) {
   var out = [], index = {}, skipped = [];
   book.SheetNames.forEach(function (tab) {
+    if (!book.Sheets[tab]) return;
     var rows = XLSX.utils.sheet_to_json(book.Sheets[tab], { header: 1, defval: '' });
-    var head = -1, cat, name, count;
+    var head = -1, cat, name, count, grouped = false;
     for (var i = 0; i < Math.min(rows.length, 10) && head < 0; i++) {
       var h = Array.from(rows[i], function (v) { return tidy(v).toLowerCase(); });
       var find = function (re) { for (var j = 0; j < h.length; j++) if (j !== cat && re.test(h[j])) return j; return -1; };
-      cat = -1; cat = find(/category/);
+      cat = -1;
+      count = find(/count of company|^(data )?count$|^records|^total/);
+      if (count < 0) count = find(/^count of/);
+      name = find(/^file name$|show.*name|data name/);
+      grouped = name > 0 && count >= 0 && !/category/.test(h[0]);
+      if (grouped) { cat = 0; head = i; continue; }
+      cat = find(/category/);
       if (cat < 0) continue;
       name = find(/show.*name|data name/);
       if (name < 0) name = find(/name|show/);
-      count = find(/count of company|^(data )?count$|records|total/);
-      if (count < 0) count = find(/count/);
+      if (count < 0) count = find(/\bcount\b/);
       if (name >= 0 && count >= 0) head = i;
     }
     if (head < 0) { skipped.push('tab "' + tab + '"'); return; }
+    var heading = '';
     rows.slice(head + 1).forEach(function (r, i) {
       var n = tidy(r[name]), c = tidy(r[cat]), raw = tidy(r[count]).replace(/,/g, '');
+      if (grouped) {
+        if (/\btotal$/i.test(c)) { heading = ''; return; }
+        if (c) heading = c;
+        c = heading;
+      }
       if (!n || /^(grand )?total$/i.test(n)) return;
       var v = Number(raw);
       if (!c || raw === '' || !(v >= 0) || Math.floor(v) !== v) { skipped.push(tab + ' row ' + (head + i + 2)); return; }
       var region = /^international/i.test(c) || (!/^domestic/i.test(c) && /international/i.test(tab)) ? 'International' : 'Domestic';
-      var key = c.toLowerCase() + '|' + n.toLowerCase();
+      var key = catKey(c) + '|' + n.toLowerCase();
       if (index[key]) index[key].count += v;
       else out.push(index[key] = { region: region, category: c, name: n, count: v });
     });
@@ -795,21 +848,43 @@ function parseBook(book) {
 }
 
 function preview(result) {
-  var ev = current(), known = {}, fresh = {};
-  ev.categories.forEach(function (c) { known[c.name.toLowerCase()] = true; });
   state.pending = result.rows;
-  result.rows.forEach(function (x) { if (!known[x.category.toLowerCase()]) fresh[x.category] = true; });
-  var sum = result.rows.reduce(function (s, x) { return s + x.count; }, 0);
-  var info = result.rows.length + ' shows \u00b7 ' + fmt(sum) + ' records, going into "' + ev.name + '".';
-  if (Object.keys(fresh).length) info += ' New categories: ' + Object.keys(fresh).join(', ') + '.';
-  if (result.skipped.length) info += ' Skipped: ' + result.skipped.join(', ') + '.';
-  $('importInfo').textContent = info;
-  $('importTable').innerHTML = '<thead><tr><th>Show / data name</th><th>Category</th><th class="n">Count</th></tr></thead><tbody>' +
-    result.rows.map(function (x) {
-      return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.category) + '</td><td class="n">' + fmt(x.count) + '</td></tr>';
-    }).join('') + '</tbody>';
+  state.skipped = result.skipped;
+  renderPreview();
   $('importBox').hidden = false;
 }
+
+/** Shows, per category, what the count is now and what it will be after importing. */
+function renderPreview() {
+  var ev = current(), replace = $('replaceMode').checked, groups = {}, order = [];
+  state.pending.forEach(function (x) {
+    var key = catKey(x.category);
+    if (!groups[key]) { order.push(key); groups[key] = { name: x.category, rows: [] }; }
+    groups[key].rows.push(x);
+  });
+  var removed = 0, body = order.map(function (key) {
+    var g = groups[key], cat = findCategory(ev, g.name), have = cat ? showsIn(ev, cat.id) : [], names = {};
+    g.rows.forEach(function (x) { names[x.name.toLowerCase()] = true; });
+    var left = have.filter(function (s) { return !names[s.name.toLowerCase()]; });
+    var next = g.rows.reduce(function (s, x) { return s + x.count; }, 0);
+    if (replace) removed += left.length;
+    else {
+      next += left.reduce(function (s, x) { return s + x.count; }, 0);
+      next = num(next + (cat && have.length && ev.cells[cat.id] ? ev.cells[cat.id].adjust || 0 : 0));
+    }
+    return '<tr class="head"><td>' + esc(cat ? cat.name : g.name + ' (new category)') + '</td><td class="n">' +
+      fmt(cat ? cellCount(ev, cat.id) : 0) + ' &rarr; ' + fmt(next) + '</td></tr>' +
+      g.rows.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td class="n">' + fmt(x.count) + '</td></tr>'; }).join('') +
+      (replace ? left.map(function (x) { return '<tr class="gone"><td>' + esc(x.name) + '</td><td class="n">' + fmt(x.count) + '</td></tr>'; }).join('') : '');
+  }).join('');
+  var sum = state.pending.reduce(function (s, x) { return s + x.count; }, 0);
+  var info = state.pending.length + ' entries \u00b7 ' + fmt(sum) + ' records in the file, going into "' + ev.name + '".';
+  if (removed) info += ' ' + removed + ' current ' + (removed === 1 ? 'entry' : 'entries') + ' will be removed (crossed out below).';
+  if (state.skipped.length) info += ' Skipped: ' + state.skipped.slice(0, 8).join(', ') + (state.skipped.length > 8 ? ' and ' + (state.skipped.length - 8) + ' more' : '') + '.';
+  $('importInfo').textContent = info;
+  $('importTable').innerHTML = '<thead><tr><th>Show / data name</th><th class="n">Count</th></tr></thead><tbody>' + body + '</tbody>';
+}
+$('replaceMode').onchange = renderPreview;
 
 $('upload').onclick = function () {
   if (!window.XLSX) return toast('The Excel reader did not load. Check your internet and reload.', true);
@@ -819,20 +894,26 @@ $('file').onchange = function () {
   var file = this.files[0];
   this.value = '';
   if (!file) return;
-  if (file.size > 5e6) return toast('File is larger than 5 MB.', true);
+  if (file.size > 3e7) return toast('File is larger than 30 MB.', true);
+  toast('Reading the file\u2026');
   file.arrayBuffer().then(function (buf) {
-    var result = parseBook(XLSX.read(buf, { type: 'array' }));
-    if (!result.rows.length) return toast('No shows found. The file needs name, count and Category columns.', true);
+    // big workbooks: read only the summary tabs when there are any
+    var tabs = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames;
+    var summary = tabs.filter(function (t) { return /summary/i.test(t); });
+    var result = parseBook(XLSX.read(buf, summary.length ? { type: 'array', sheets: summary } : { type: 'array' }));
+    if (!result.rows.length) return toast('No counts found. Upload a file with summary tabs (category, File Name, Count).', true);
+    $('toast').hidden = true;
+    $('replaceMode').checked = true;
     preview(result);
   }).catch(function () { toast('Could not read this file.', true); });
 };
 $('cancelImport').onclick = function () { $('importBox').hidden = true; };
 $('doImport').onclick = function () {
   var b = this; b.disabled = true;
-  call('importShows', state.open, state.pending).then(function (r) {
+  call('importShows', state.open, state.pending, $('replaceMode').checked).then(function (r) {
     return load().then(function () {
       $('importBox').hidden = true;
-      toast(r.added + ' added, ' + r.updated + ' updated');
+      toast(r.added + ' added, ' + r.updated + ' updated, ' + r.removed + ' removed');
     });
   }).catch(fail).then(function () { b.disabled = false; });
 };
