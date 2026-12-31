@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event-wise Data Count</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f5f3ee; --card:#fffefb; --ink:#1d2320; --muted:#6f746e; --line:#e4e0d6;
+  --green:#16382f; --green-2:#22503f; --gold:#a8864a; --tint:#f0ece1; --bad:#9b3d32;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Manrope,system-ui,sans-serif}
+h1,h2,h3,.num-lg{font-family:'Cormorant Garamond',Georgia,serif;font-weight:700}
+header{background:var(--green);color:#f7f3e8;border-bottom:3px solid var(--gold)}
+.bar{max-width:1180px;margin:auto;padding:18px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:27px;line-height:1.1}
+.sub{font-size:12px;opacity:.7}
+main{max-width:1180px;margin:auto;padding:24px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:8px 14px;font-weight:600}
+button:hover{border-color:var(--gold)}
+button:disabled{opacity:.5;cursor:wait}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button.primary:hover{background:var(--green-2)}
+button.danger{color:var(--bad)}
+header button{background:transparent;color:#f7f3e8;border-color:rgba(247,243,232,.35)}
+input,select{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px;width:100%}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:8px;padding:14px 18px}
+.stat span{font-size:12px;color:var(--muted);font-weight:600}
+.num-lg{display:block;font-size:36px;line-height:1.15;color:var(--green);font-variant-numeric:lining-nums}
+.chips{margin-bottom:14px}
+.chip{border-radius:20px;padding:5px 14px;color:var(--muted)}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:20px;overflow:auto}
+h2{font-size:21px;padding:12px 18px;color:var(--green);border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);background:var(--tint);white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.focus{color:var(--muted);font-size:12px}
+.cat{font-weight:600;min-width:220px}
+.total-col{background:#faf7ee;font-weight:700}
+tfoot td{font-weight:700;background:var(--tint);border-bottom:0}
+.tag{font-size:10px;color:var(--gold);font-weight:700;margin-right:6px}
+.tag.err{color:var(--bad)}
+.empty{padding:48px 24px;text-align:center;color:var(--muted)}
+.overlay{position:fixed;inset:0;background:rgba(18,30,25,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.dialog{background:var(--card);border-radius:10px;width:100%;max-width:360px;padding:24px;border-top:3px solid var(--gold)}
+.dialog h3{font-size:23px;margin-bottom:12px}
+.dialog input{margin-bottom:12px}
+.panel{padding:16px 18px}
+.panel .row input,.panel .row select,.panel.row input,.panel.row select{width:auto;min-width:220px}
+.edit td{vertical-align:middle;padding:7px 10px}
+.edit select{width:105px}
+.edit .count{width:110px}
+.edit .url{min-width:240px}
+.edit .tab{width:130px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--green);color:#fff;padding:10px 18px;border-radius:6px;z-index:9;max-width:90vw}
+.toast.bad{background:var(--bad)}
+.shows{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-bottom:20px}
+.show{text-align:left;border-top:2px solid var(--gold);border-radius:8px;padding:18px 20px;font-weight:500}
+.show:hover{box-shadow:0 6px 18px rgba(22,56,47,.10)}
+.show h3{font-size:22px;color:var(--green);overflow-wrap:anywhere}
+.show small{display:block;color:var(--muted);font-size:12px}
+.title{margin:0 0 16px;justify-content:space-between}
+.title h2{border:0;padding:0;font-size:28px}
+.edit .name{min-width:220px}
+.edit .focusin{min-width:280px}
+.edit .region{width:140px}
+.link{border:0;background:none;padding:0;text-align:left;font-weight:600;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.dialog.wide{max-width:720px;max-height:90vh;display:flex;flex-direction:column}
+.scroll{overflow:auto;margin-bottom:12px}
+.wide td,.wide th{padding:7px 10px;vertical-align:middle}
+.wide input{margin:0}
+.wide td .sname{min-width:220px}
+.wide td .scount{width:110px}
+.wide p{margin-bottom:10px}
+[hidden]{display:none!important}
+@media(max-width:640px){.stats{grid-template-columns:1fr}main{padding:14px}.bar{padding:14px}h1{font-size:23px}.focus{display:none}.cat{min-width:160px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><div class="bar">
+  <div><h1>Event-wise Data Count</h1><div class="sub" id="updated">Loading…</div></div>
+  <div class="row">
+    <button id="refresh">Refresh</button>
+    <button id="export">Download CSV</button>
+    <button id="adminBtn">Edit data</button>
+  </div>
+</div></header>
+
+<main>
+  <div id="home">
+    <section id="addBox" hidden>
+      <div class="panel row">
+        <input id="newName" placeholder="New event name" maxlength="60" aria-label="New event name">
+        <select id="copyFrom" aria-label="Start with categories from"></select>
+        <button class="primary" id="add">Add event</button>
+      </div>
+    </section>
+    <div class="row" id="dataTools" style="margin-bottom:16px" hidden>
+      <button id="publish" class="primary">Download updated page</button><button id="backup">Download backup</button>
+      <button id="restoreBtn">Restore backup</button><button id="revert" class="danger">Discard my changes</button>
+      <input type="file" id="restoreFile" accept=".json" hidden>
+    </div>
+    <p class="sub" id="allTotal" style="margin-bottom:12px"></p>
+    <div class="shows" id="shows"></div>
+  </div>
+
+  <div id="detail" hidden>
+    <div class="row title">
+      <div class="row"><button id="back">&larr; All events</button><h2 id="showName"></h2></div>
+      <div class="row" id="tools" hidden>
+        <button id="upload" class="primary">Upload Excel</button>
+        <button id="newCat">Add category</button>
+        <button id="editCounts">Edit counts</button>
+        <button id="editCats">Edit categories</button>
+        <button id="rename">Rename</button>
+        <button id="remove" class="danger">Delete</button>
+        <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+      </div>
+    </div>
+    <section id="editor" hidden>
+      <h2 id="editorTitle"></h2>
+      <div style="overflow:auto"><table class="edit" id="editTable"></table></div>
+      <div class="panel row">
+        <button class="primary" id="save">Save</button>
+        <button id="addCat">Add category</button>
+        <button id="close">Close</button>
+        <span class="focus" id="hint"></span>
+      </div>
+    </section>
+    <div class="stats">
+      <div class="stat"><span>Grand total</span><b class="num-lg" id="tAll">0</b></div>
+      <div class="stat"><span>Domestic</span><b class="num-lg" id="tDom">0</b></div>
+      <div class="stat"><span>International</span><b class="num-lg" id="tInt">0</b></div>
+    </div>
+    <div id="tables"></div>
+  </div>
+</main>
+
+<div class="overlay" id="login" hidden>
+  <form class="dialog" id="loginForm">
+    <h3>Admin access</h3>
+    <input type="password" id="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+    <div class="row"><button class="primary" type="submit">Unlock</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</div>
+<div class="overlay" id="catBox" hidden>
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="catTitle">
+    <h3 id="catTitle"></h3>
+    <p class="focus" id="catInfo"></p>
+    <div id="focusBox"><input id="catFocus" maxlength="160" placeholder="Focus / sectors" aria-label="Focus or sectors"></div>
+    <div class="scroll"><table id="showTable"></table></div>
+    <div class="row"><button class="primary" id="saveShows">Save</button><button id="addShow">Add show</button><button id="closeCat">Close</button></div>
+  </div>
+</div>
+<div class="overlay" id="importBox" hidden>
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <h3 id="importTitle">Check before importing</h3>
+    <p class="focus" id="importInfo"></p>
+    <div class="scroll"><table id="importTable"></table></div>
+    <div class="row"><button class="primary" id="doImport">Import</button><button id="cancelImport">Cancel</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+</div>
+<script type="application/json" id="seed">{"stamp":1,"events":[{"id":"ead2a5f06","name":"Bharat Packaging","categories":[{"id":"d1","group":"Domestic","name":"Domestic packaging shows","focus":"Print, Plastics, Packaging"},{"id":"d2","group":"Domestic","name":"Domestic other shows","focus":"Food, FMCG, Pharma & others"},{"id":"d3","group":"Domestic","name":"Domestic Association Data","focus":"Food, Pharma, Packaging, Supply Chain, Plastics"},{"id":"d4","group":"Domestic","name":"Domestic supply chain shows","focus":"Logistics, Material handling, Warehousing, Cold chain"},{"id":"d5","group":"Domestic","name":"IIP members","focus":"Indian Institute of Packaging member network"},{"id":"d6","group":"Domestic","name":"IIP alumni","focus":"Indian Institute of Packaging alumni network"},{"id":"d7","group":"Domestic","name":"SIES college packaging alumni","focus":"SIES School of Packaging alumni network"},{"id":"i1","group":"International","name":"International packaging shows","focus":"Print, Plastics, Packaging"},{"id":"i2","group":"International","name":"International other shows","focus":"Food, Processing, FMCG, Pharma & others"},{"id":"i3","group":"International","name":"International associations","focus":"Food, Pharma, Packaging, Supply Chain, Plastics"},{"id":"i4","group":"International","name":"International supply chain shows","focus":"Logistics, Material handling, Warehousing, Cold chain"}],"cells":{"d2":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":13082},"d3":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":3234},"d1":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":9831},"d5":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":1420},"d4":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":257},"i1":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":4684},"i2":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":716},"i3":{"mode":"manual","manual":0,"url":"","tab":"","synced":"","error":"","adjust":0,"fromShows":true,"count":110}},"shows":{"d2":[{"id":"sa9f201e5","name":"Aahar 2024 Directory","count":1165},{"id":"sea67a64b","name":"Aahar 2026 Directory","count":1185},{"id":"s864c781b","name":"Anuga Food Tech India","count":5117},{"id":"s68c914f3","name":"CPHI2026","count":352},{"id":"s4696a483","name":"Drinktechnologyindia2017","count":88},{"id":"s34acc90f","name":"Drinktechnologyindia2019","count":87},{"id":"se94d4653","name":"Drinktechnologyindia2022","count":97},{"id":"sd7fe4b33","name":"Drinktechnologyindia2023","count":120},{"id":"se4a0cd7d","name":"Drinktechnologyindia2024","count":69},{"id":"sb9e195f8","name":"Drinktechnologyindia2025","count":67},{"id":"s91fa01bd","name":"Drinktechnologyindia2026","count":47},{"id":"sf5663bbc","name":"EXCON-2019","count":1803},{"id":"s044f78fa","name":"Manufacturer Of Pharmaceuticals","count":2418},{"id":"s81d267d1","name":"PMEC DATA 2026","count":467}],"d3":[{"id":"s592263c9","name":"Associations Exhibitor Data","count":220},{"id":"sfc648c5d","name":"Eximbankindia.in","count":53},{"id":"sc4e34135","name":"Export Promotion Council For Eous & Sezs","count":2781},{"id":"se0d1e806","name":"Ipmmai Members List","count":83},{"id":"s51031190","name":"Faridabad Industry Directory","count":97}],"d1":[{"id":"sd8add2f5","name":"Bharat Packaging Card Collectd Data","count":21},{"id":"s5ca6a127","name":"Bharat Packaging Directory Data 2026","count":588},{"id":"s2b045de9","name":"Compititer Company Detail","count":13},{"id":"s7d2ce3ea","name":"Exhibitor Target List For Marketing Activity","count":392},{"id":"sad0d7d12","name":"Food Packaging Data","count":6548},{"id":"sb2a5639f","name":"Global Packaging Machine Manufacturers Data","count":268},{"id":"s6b2ef622","name":"India Corr Expo 2019","count":122},{"id":"s47909af3","name":"India Corr Expo 2022","count":47},{"id":"sebb336ce","name":"India Corr Expo 2025","count":26},{"id":"s83816271","name":"India Corregated 2023","count":97},{"id":"s412898d4","name":"Label Expo India 2024","count":146},{"id":"s972f5026","name":"Label Expo India 2026","count":27},{"id":"s91f99a73","name":"Pack Plus 2026","count":64},{"id":"s56203b29","name":"Pack Plus 2018 New Delhi","count":168},{"id":"s8c327d88","name":"Packaging Machines Data","count":232},{"id":"s646c0c9d","name":"Packhouses Data","count":27},{"id":"s5fd1d13e","name":"Plast Asia2025","count":155},{"id":"s95375b47","name":"Plast Focus 2024","count":303},{"id":"s717e5826","name":"Plastic products Companies in Telangana","count":222},{"id":"sf35785cc","name":"Plastics-Packaging Printing Expo","count":77},{"id":"sd13b94d1","name":"Self Enrichment Pharma Packaging Data","count":288}],"d5":[{"id":"sbd39cd22","name":"Iip Directory Data","count":1087},{"id":"sca00f6ea","name":"IIP Member list Data","count":218},{"id":"sfa5adfad","name":"Placement list Companies of IIP","count":115}],"d4":[{"id":"s2b842d1f","name":"India Wharehousing Show 2026","count":69},{"id":"s2627adac","name":"Logimatindia2024","count":103},{"id":"sa2d42c77","name":"Logimatindia2025","count":85}],"i1":[{"id":"s68cb5b58","name":"EMPACK PORTO 2027","count":59},{"id":"s2d6c099f","name":"ICE Europe 2027","count":91},{"id":"s2bb236be","name":"INTERPACK 2029","count":3030},{"id":"sc87c7e1c","name":"PACK EXPO LAS VEGAS 2027","count":202},{"id":"s497c4f4d","name":"PACK PRINT INTERNATIONAL 2027","count":262},{"id":"s75378899","name":"PACK SHOW 2027","count":189},{"id":"s1f2cdcfc","name":"PACKAGING PREMI\u00c8RE 2027","count":203},{"id":"s26242b6b","name":"PARIS PACKAGING WEEK 2027","count":648}],"i2":[{"id":"s7a1dfe5c","name":"INTERZUM 2027","count":716}],"i3":[{"id":"se5fe8e3f","name":"International Federation of Freight Forwarders Associations Data","count":101},{"id":"s829924f1","name":"InternationalFederationofFreightForwardersAssociationsData","count":9}]}}]}</script>
+<template id="headbits">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event-wise Data Count</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</template>
+<script type="application/json" id="lock">"__ADMIN_HASH__"</script>
+<script id="code">
+
+var $ = function (id) { return document.getElementById(id); };
+var state = { data: null, role: 'view', open: '', mode: '', dirty: false, loginRole: 'admin', busy: false, seq: 0, cat: '', catDirty: false, pending: [] };
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+var fmt = function (n) { return n.toLocaleString('en-IN'); };
+var toastTimer;
+function toast(msg, bad) {
+  var t = $('toast');
+  t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.hidden = true; }, bad ? 6000 : 2500);
+}
+function fail(err) { toast(String(err && err.message || err), true); }
+try { if (sessionStorage.getItem('editing')) state.role = 'admin'; } catch (e) {}
+
+/* ---------- storage (replaces Code.gs) ---------- */
+var KEY = 'eventCounter.v1';
+var SEED = JSON.parse($('seed').textContent);
+var DEFAULTS = [
+  ['d1','Domestic','Domestic packaging shows','Print, Plastics, Packaging'],
+  ['d2','Domestic','Domestic other shows','Food, FMCG, Pharma & others'],
+  ['d3','Domestic','Domestic Association Data','Food, Pharma, Packaging, Supply Chain, Plastics'],
+  ['d4','Domestic','Domestic supply chain shows','Logistics, Material handling, Warehousing, Cold chain'],
+  ['d5','Domestic','IIP members','Indian Institute of Packaging member network'],
+  ['d6','Domestic','IIP alumni','Indian Institute of Packaging alumni network'],
+  ['d7','Domestic','SIES college packaging alumni','SIES School of Packaging alumni network'],
+  ['i1','International','International packaging shows','Print, Plastics, Packaging'],
+  ['i2','International','International other shows','Food, Processing, FMCG, Pharma & others'],
+  ['i3','International','International associations','Food, Pharma, Packaging, Supply Chain, Plastics'],
+  ['i4','International','International supply chain shows','Logistics, Material handling, Warehousing, Cold chain']
+];
+var uid = function (p) { return p + Math.random().toString(36).slice(2, 10); };
+var copy = function (o) { return JSON.parse(JSON.stringify(o)); };
+var num = function (v) { var n = Math.floor(Number(v)); return n > 0 ? n : 0; };
+var text = function (v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); };
+function whole(v, label) {
+  var n = Number(v || 0);
+  if (!(n >= 0) || Math.floor(n) !== n) throw new Error(label + ': count must be a whole number.');
+  return n;
+}
+function blank() { return { mode: 'manual', manual: 0, count: 0, url: '', tab: '', synced: '', error: '', adjust: 0 }; }
+
+var box = null; // { base: stamp of the file it came from, dirty: unpublished edits, data }
+try { box = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!box) box = { base: SEED.stamp, dirty: false, data: copy(SEED) };
+else if (box.base !== SEED.stamp && !box.dirty) {
+  // a newer published file: take it, but keep this browser's private sheet links
+  var fresh = copy(SEED);
+  fresh.events.forEach(function (ev) {
+    var old = box.data.events.filter(function (o) { return o.id === ev.id; })[0];
+    if (old) Object.keys(ev.cells).forEach(function (k) {
+      var a = ev.cells[k], b = old.cells[k];
+      if (a.mode === 'live' && b) { a.url = b.url; a.tab = b.tab; }
+    });
+  });
+  box = { base: SEED.stamp, dirty: false, data: fresh };
+}
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(box)); }
+  catch (e) { toast('This browser is not saving data. Download a backup now.', true); }
+}
+
+function cellTotal(ev, k) {
+  var c = ev.cells[k] || blank(), shows = ev.shows[k];
+  if (shows) return num(shows.reduce(function (s, x) { return s + x.count; }, 0) + c.adjust);
+  return num(c.mode === 'live' ? c.count : c.manual);
+}
+function snapshot() {
+  var events = copy(box.data.events);
+  events.forEach(function (ev) {
+    ev.categories.forEach(function (c) {
+      var k = c.id;
+      if (!ev.cells[k] && !ev.shows[k]) return;
+      var cell = ev.cells[k] || (ev.cells[k] = blank());
+      cell.fromShows = !!ev.shows[k];
+      cell.count = cellTotal(box.data.events.filter(function (e) { return e.id === ev.id; })[0], k);
+    });
+  });
+  return { events: events, updated: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) };
+}
+
+/* ---------- live Google Sheets (sheet must be viewable by link) ---------- */
+function liveCount(url, tab) {
+  return new Promise(function (ok, fail) {
+    var m = String(url).match(/\/spreadsheets\/d\/([\w-]+)/);
+    if (!m) return fail(new Error('This is not a Google Sheet link.'));
+    var gid = String(url).match(/[#&?]gid=(\d+)/);
+    var fn = uid('gv_'), s = document.createElement('script');
+    var done = function () { clearTimeout(timer); s.remove(); window[fn] = function () {}; };
+    var no = function () { done(); fail(new Error('Cannot open the sheet. Set sharing to "Anyone with the link can view".')); };
+    var timer = setTimeout(no, 15000);
+    window[fn] = function (r) {
+      done();
+      if (r.status === 'error') return fail(new Error('Google could not read this sheet or tab.'));
+      ok(r.table.rows.filter(function (row) {
+        return row.c.some(function (x) { return x && x.v !== null && x.v !== false && String(x.v).trim() !== ''; });
+      }).length);
+    };
+    s.onerror = no;
+    s.src = 'https://docs.google.com/spreadsheets/d/' + m[1] + '/gviz/tq?headers=1&tqx=out:json;responseHandler:' + fn +
+      (tab ? '&sheet=' + encodeURIComponent(tab) : gid ? '&gid=' + gid[1] : '');
+    document.head.appendChild(s);
+  });
+}
+function syncLive() {
+  var jobs = [];
+  box.data.events.forEach(function (ev) {
+    Object.keys(ev.cells).forEach(function (k) {
+      var c = ev.cells[k];
+      if (c.mode !== 'live' || !c.url || ev.shows[k]) return;
+      jobs.push(liveCount(c.url, c.tab).then(function (n) {
+        c.count = n; c.error = ''; c.synced = new Date().toLocaleString('en-IN');
+      }, function (e) { c.error = e.message; }));
+    });
+  });
+  return Promise.all(jobs).then(function () { if (jobs.length) persist(); });
+}
+
+/* ---------- actions ---------- */
+function findEvent(id) {
+  var ev = box.data.events.filter(function (e) { return e.id === id; })[0];
+  if (!ev) throw new Error('This event no longer exists.');
+  return ev;
+}
+function eventName(name, ownId) {
+  name = text(name, 60);
+  if (!name) throw new Error('Enter an event name.');
+  if (box.data.events.some(function (e) { return e.id !== ownId && e.name.toLowerCase() === name.toLowerCase(); }))
+    throw new Error('An event with this name already exists.');
+  return name;
+}
+var api = {
+  addEvent: function (name, copyFrom) {
+    var from = box.data.events.filter(function (e) { return e.id === copyFrom; })[0];
+    var ev = { id: uid('e'), name: eventName(name), cells: {}, shows: {},
+      categories: from ? copy(from.categories) : DEFAULTS.map(function (c) { return { id: c[0], group: c[1], name: c[2], focus: c[3] }; }) };
+    box.data.events.push(ev);
+    return ev.id;
+  },
+  renameEvent: function (id, name) { findEvent(id).name = eventName(name, id); },
+  deleteEvent: function (id) { box.data.events = box.data.events.filter(function (e) { return e.id !== id; }); },
+  saveCategories: function (id, list) {
+    var ev = findEvent(id), seen = {}, keep = {};
+    if (!list.length) throw new Error('Keep at least one category.');
+    var own = list.map(function (c) {
+      var name = text(c.name, 80);
+      if (!name) throw new Error('Every category needs a name.');
+      var key = c.group + '|' + name.toLowerCase();
+      if (seen[key]) throw new Error('"' + name + '" is listed twice.');
+      seen[key] = true;
+      var cid = c.id || uid('c');
+      keep[cid] = true;
+      return { id: cid, group: c.group, name: name, focus: text(c.focus, 160) };
+    });
+    ev.categories = own;
+    [ev.cells, ev.shows].forEach(function (o) { Object.keys(o).forEach(function (k) { if (!keep[k]) delete o[k]; }); });
+  },
+  saveEntries: function (id, list) {
+    var ev = findEvent(id);
+    // check everything first, so a bad row never leaves a half-saved event
+    return Promise.all(list.map(function (e) {
+      var label = ev.categories.filter(function (c) { return c.id === e.categoryId; })[0].name;
+      var cell = copy(ev.cells[e.categoryId] || blank()), shows = ev.shows[e.categoryId];
+      if (shows) {
+        if (e.total === undefined) return null;
+        if (String(e.total).trim() === '') throw new Error(label + ': enter a number.');
+        cell.adjust = whole(e.total, label) - shows.reduce(function (s, x) { return s + x.count; }, 0);
+        return [e.categoryId, cell];
+      }
+      cell.mode = e.mode === 'live' ? 'live' : 'manual';
+      cell.manual = whole(e.manual, label);
+      var same = cell.url === text(e.url, 500) && cell.tab === text(e.tab, 100);
+      cell.url = text(e.url, 500); cell.tab = text(e.tab, 100); cell.error = '';
+      // a published copy has no link, so keep its last count
+      if (cell.mode !== 'live' || (!cell.url && same)) return [e.categoryId, cell];
+      return liveCount(cell.url, cell.tab).then(function (n) { cell.count = n; return [e.categoryId, cell]; },
+        function (err) { throw new Error(label + ': ' + err.message); });
+    })).then(function (done) {
+      var target = findEvent(id);
+      done.forEach(function (p) { if (p) target.cells[p[0]] = p[1]; });
+    });
+  },
+  saveShows: function (id, catId, focus, list) {
+    var ev = findEvent(id), seen = {};
+    var cat = ev.categories.filter(function (c) { return c.id === catId; })[0];
+    if (!cat) throw new Error('This category no longer exists.');
+    var shows = list.map(function (x) {
+      var name = text(x.name, 120);
+      if (!name) throw new Error('Every show needs a name.');
+      if (seen[name.toLowerCase()]) throw new Error('"' + name + '" is listed twice.');
+      seen[name.toLowerCase()] = true;
+      return { id: x.id || uid('s'), name: name, count: whole(x.count, name) };
+    });
+    cat.focus = text(focus, 160);
+    if (shows.length) ev.shows[catId] = shows;
+    else { delete ev.shows[catId]; if (ev.cells[catId]) ev.cells[catId].adjust = 0; }
+  },
+  importShows: function (id, list) {
+    var ev = findEvent(id), r = { added: 0, updated: 0 };
+    list.forEach(function (x) {
+      var name = text(x.name, 120), catName = text(x.category, 80);
+      var cat = ev.categories.filter(function (c) { return c.name.toLowerCase() === catName.toLowerCase(); })[0];
+      if (!cat) ev.categories.push(cat = { id: uid('c'), group: x.region, name: catName, focus: '' });
+      var shows = ev.shows[cat.id] || (ev.shows[cat.id] = []);
+      var old = shows.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+      if (old) { old.count = num(x.count); r.updated++; }
+      else { shows.push({ id: uid('s'), name: name, count: num(x.count) }); r.added++; }
+    });
+    return r;
+  }
+};
+function call(name) {
+  var args = [].slice.call(arguments, 1);
+  return new Promise(function (ok) { ok(api[name].apply(null, args)); }).then(function (r) {
+    box.dirty = true; persist(); return r;
+  });
+}
+
+/* ---------- publish, backup, restore ---------- */
+function saveFile(name, body, type) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([body], { type: type }));
+  a.download = name;
+  a.click();
+}
+var SHELL = { style: document.querySelector('style').outerHTML, body: $('app').innerHTML, code: $('code').textContent };
+function publish() {
+  var data = copy(box.data);
+  data.stamp = Date.now();
+  data.events.forEach(function (ev) {
+    Object.keys(ev.cells).forEach(function (k) { ev.cells[k].url = ''; ev.cells[k].tab = ''; ev.cells[k].error = ''; });
+  });
+  var end = '<\/script>\n';
+  saveFile('index.html', '<!DOCTYPE html>\n<html lang="en">\n<head>\n' + document.querySelector('#headbits').innerHTML + SHELL.style +
+    '\n</head>\n<body>\n<div id="app">' + SHELL.body + '</div>\n<script type="application/json" id="seed">' +
+    JSON.stringify(data).replace(/</g, '\\u003c') + end + '<template id="headbits">' + document.querySelector('#headbits').innerHTML +
+    '</template>\n<script type="application/json" id="lock">"__ADMIN_' + 'HASH__"' + end + '<script id="code">' + SHELL.code + end + '</body>\n</html>\n', 'text/html');
+  box.base = data.stamp; box.dirty = false; persist();
+  toast('index.html downloaded. Upload it to GitHub to update the team.');
+}
+function restore(file) {
+  file.text().then(function (t) {
+    var d = JSON.parse(t);
+    d.events.forEach(function (ev) {
+      ev.categories.forEach(function (c) { c.group = c.group === 'International' ? 'International' : 'Domestic'; });
+      Object.keys(ev.shows).forEach(function (k) { ev.shows[k].forEach(function (x) { x.count = num(x.count); }); });
+      Object.keys(ev.cells).forEach(function (k) { var c = ev.cells[k]; c.count = num(c.count); c.manual = num(c.manual); c.adjust = Number(c.adjust) || 0; });
+    });
+    if (!confirm('Replace all data in this browser with the backup?')) return;
+    box.data = d; box.dirty = true; persist(); load(); toast('Backup restored');
+  }).catch(function () { toast('This is not a backup file from this page.', true); });
+}
+
+/* ---------- data ---------- */
+function load() {
+  state.data = snapshot(); render();
+  return syncLive().then(function () { state.data = snapshot(); render(); }).catch(fail);
+}
+var REGIONS = ['Domestic', 'International'];
+var cellCount = function (ev, id) { return ev.cells[id] ? ev.cells[id].count : 0; };
+var inRegion = function (ev, g) { return ev.categories.filter(function (c) { return c.group === g; }); };
+var showsIn = function (ev, id) { return ev.shows[id] || []; };
+var showTotal = function (ev, cats) {
+  return (cats || ev.categories).reduce(function (s, c) { return s + showsIn(ev, c.id).length; }, 0);
+};
+var total = function (ev, cats) {
+  return (cats || ev.categories).reduce(function (s, c) { return s + cellCount(ev, c.id); }, 0);
+};
+var current = function () { return state.data.events.filter(function (e) { return e.id === state.open; })[0]; };
+
+/* ---------- view ---------- */
+function render() {
+  var d = state.data, isAdmin = state.role === 'admin', ev = current();
+  $('updated').textContent = 'Updated ' + d.updated;
+  $('adminBtn').textContent = isAdmin ? 'Done editing' : 'Edit data';
+  $('updated').textContent += box.dirty ? ' \u00b7 changes saved on this device only' : '';
+  $('dataTools').hidden = !isAdmin;
+  $('revert').hidden = !box.dirty;
+  if (!ev) { state.open = ''; state.mode = ''; state.dirty = false; }
+  $('home').hidden = !!ev;
+  $('detail').hidden = !ev;
+  $('export').hidden = !ev;
+  if (ev) renderShow(ev, isAdmin); else renderHome(isAdmin);
+}
+
+function renderHome(isAdmin) {
+  var events = state.data.events;
+  $('addBox').hidden = !isAdmin;
+  var chosen = $('copyFrom').value;
+  $('copyFrom').innerHTML = '<option value="">Standard categories (PDF)</option>' + events.map(function (e) {
+    return '<option value="' + esc(e.id) + '">Same categories as ' + esc(e.name) + '</option>';
+  }).join('');
+  $('copyFrom').value = chosen;
+  if (!$('copyFrom').value) $('copyFrom').value = '';
+  var all = events.reduce(function (s, e) { return s + total(e); }, 0);
+  $('allTotal').textContent = events.length ? events.length + (events.length > 1 ? ' events' : ' event') + ' \u00b7 ' + fmt(all) + ' records in total' : '';
+  $('shows').innerHTML = events.length ? events.map(function (e) {
+    return '<button class="show" data-id="' + esc(e.id) + '"><h3>' + esc(e.name) + '</h3>' +
+      '<b class="num-lg">' + fmt(total(e)) + '</b>' +
+      '<small>Domestic ' + fmt(total(e, inRegion(e, 'Domestic'))) + ' \u00b7 International ' + fmt(total(e, inRegion(e, 'International'))) + '</small>' +
+      '<small>' + e.categories.length + ' categories</small></button>';
+  }).join('') : '<div class="empty">No events yet. Choose Edit data to add the first one.</div>';
+}
+
+function renderShow(ev, isAdmin) {
+  $('showName').textContent = ev.name;
+  $('tools').hidden = !isAdmin;
+  if (!isAdmin) state.mode = '';
+  $('tAll').textContent = fmt(total(ev));
+  $('tDom').textContent = fmt(total(ev, inRegion(ev, 'Domestic')));
+  $('tInt').textContent = fmt(total(ev, inRegion(ev, 'International')));
+  $('tables').innerHTML = REGIONS.map(function (g) {
+    var cats = inRegion(ev, g);
+    if (!cats.length) return '';
+    var body = cats.map(function (c, i) {
+      var cell = ev.cells[c.id], tag = '';
+      if (cell && cell.mode === 'live' && !cell.fromShows) {
+        tag = cell.error
+          ? '<span class="tag err" title="' + esc(cell.error) + '">Not syncing</span>'
+          : '<span class="tag" title="Synced ' + esc(cell.synced) + '">Live</span>';
+      }
+      if (cell && cell.fromShows && cell.adjust) {
+        tag = '<span class="tag" title="Manual change on top of the shows total">' + (cell.adjust > 0 ? '+' : '') + fmt(cell.adjust) + ' manual</span>';
+      }
+      return '<tr><td>' + (i + 1) + '</td><td class="cat"><button class="link" data-cat="' + esc(c.id) + '">' + esc(c.name) + '</button></td><td class="focus">' + esc(c.focus) +
+        '</td><td class="n">' + showsIn(ev, c.id).length + '</td><td class="n">' + tag + fmt(cellCount(ev, c.id)) + '</td></tr>';
+    }).join('');
+    return '<section><h2>' + g + '</h2><table><thead><tr><th>#</th><th>Category</th><th>Focus / Sectors</th><th class="n">Shows</th><th class="n">Count</th></tr></thead><tbody>' +
+      body + '</tbody><tfoot><tr><td></td><td colspan="2">' + g + ' total</td><td class="n">' + showTotal(ev, cats) + '</td><td class="n">' + fmt(total(ev, cats)) + '</td></tr></tfoot></table></section>';
+  }).join('');
+  $('editor').hidden = !state.mode;
+  // never rebuild the form over unsaved typing
+  if (state.mode && !state.dirty) renderEditor(ev);
+}
+
+function catRow(c) {
+  return '<tr data-cat="' + esc(c.id) + '"><td><select class="region" aria-label="Region">' + REGIONS.map(function (g) {
+    return '<option' + (g === c.group ? ' selected' : '') + '>' + g + '</option>';
+  }).join('') + '</select></td>' +
+    '<td><input class="name" maxlength="80" value="' + esc(c.name) + '" placeholder="Category name" aria-label="Category name"></td>' +
+    '<td><input class="focusin" maxlength="160" value="' + esc(c.focus) + '" placeholder="Focus / sectors" aria-label="Focus or sectors"></td>' +
+    '<td><button type="button" class="danger drop">Remove</button></td></tr>';
+}
+
+function renderEditor(ev) {
+  var cats = state.mode === 'cats';
+  $('editorTitle').textContent = cats ? 'Edit categories' : 'Edit counts';
+  $('addCat').hidden = !cats;
+  $('hint').textContent = cats
+    ? 'Changes apply to this event only. Removing a category also removes its count.'
+    : 'Type the new total in any count box. Later Excel uploads keep your manual change. Live counts filled rows below the header. The sheet must be viewable by link, and a misspelled tab name reads the first tab.';
+  if (cats) {
+    $('editTable').innerHTML = '<thead><tr><th>Region</th><th>Category</th><th>Focus / Sectors</th><th></th></tr></thead><tbody>' +
+      ev.categories.map(catRow).join('') + '</tbody>';
+    return;
+  }
+  $('editTable').innerHTML = '<thead><tr><th>Category</th><th>Source</th><th>Manual count</th><th>Google Sheet link</th><th>Tab name</th></tr></thead><tbody>' +
+    ev.categories.map(function (c) {
+      var x = ev.cells[c.id] || { mode: 'manual', manual: 0, url: '', tab: '' };
+      var live = x.mode === 'live';
+      var label = esc(c.name);
+      var locked = x.fromShows ? ' disabled' : '';
+      return '<tr data-cat="' + esc(c.id) + '"><td class="cat">' + label + '<div class="focus">' + c.group + (x.fromShows ? ' \u00b7 shows + your manual changes' : '') + '</div></td>' +
+        '<td><select class="mode"' + locked + ' aria-label="Source for ' + label + '"><option value="manual">Manual</option><option value="live"' + (live ? ' selected' : '') + '>Live</option></select></td>' +
+        '<td><input class="count" type="number" min="0" step="1" value="' + (x.fromShows ? x.count : x.manual) + '"' + (live && !x.fromShows ? ' disabled' : '') + ' aria-label="Count for ' + label + '"></td>' +
+        '<td><input class="url" value="' + esc(x.url || '') + '"' + (live && !x.fromShows ? '' : ' disabled') + ' placeholder="https://docs.google.com/spreadsheets/d/\u2026" aria-label="Sheet link for ' + label + '"></td>' +
+        '<td><input class="tab" value="' + esc(x.tab || '') + '"' + (live && !x.fromShows ? '' : ' disabled') + ' placeholder="First tab" aria-label="Tab for ' + label + '"></td></tr>';
+    }).join('') + '</tbody>';
+}
+
+/* ---------- admin ---------- */
+function act(button, promise, okMessage) {
+  button.disabled = true;
+  return promise.then(function (r) {
+    state.dirty = false;
+    return load().then(function () { toast(okMessage); return r; });
+  }).catch(fail).then(function (r) { button.disabled = false; return r; });
+}
+function discardOk() { return !state.dirty || confirm('Discard unsaved changes?'); }
+
+function setEditing(on) {
+  state.role = on ? 'admin' : 'view'; state.mode = ''; state.dirty = false;
+  try { sessionStorage.setItem('editing', on ? '1' : ''); } catch (e) {}
+  render();
+}
+/* Password: GitHub Actions replaces the placeholder with "salt:hash" from the ADMIN_PASSWORD secret. */
+var LOCK = JSON.parse($('lock').textContent);
+var LOCKED = LOCK.indexOf(':') > 0;
+if (!LOCKED && location.protocol !== 'file:') state.role = 'view';
+function hashOf(password, salt) {
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']).then(function (key) {
+    return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 300000 }, key, 256);
+  }).then(function (bits) {
+    return Array.from(new Uint8Array(bits), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  });
+}
+function closeLogin() { $('login').hidden = true; $('password').value = ''; }
+$('adminBtn').onclick = function () {
+  if (state.role === 'admin') { if (discardOk()) setEditing(false); return; }
+  if (LOCKED) { $('login').hidden = false; $('password').focus(); return; }
+  // unbuilt copy: open on your own computer only
+  if (location.protocol === 'file:') return setEditing(true);
+  toast('Password is not set up. In the repository, set Settings > Pages > Source to GitHub Actions.', true);
+};
+$('cancel').onclick = closeLogin;
+$('loginForm').onsubmit = function (e) {
+  e.preventDefault();
+  var parts = LOCK.split(':');
+  hashOf($('password').value, parts[0]).then(function (h) {
+    if (h !== parts[1]) throw new Error('Wrong password.');
+    closeLogin(); setEditing(true);
+  }).catch(fail);
+};
+$('refresh').onclick = function () {
+  var b = this; b.disabled = true;
+  load().then(function () { b.disabled = false; });
+};
+$('publish').onclick = function () { publish(); load(); };
+$('backup').onclick = function () { saveFile('event-counts-backup.json', JSON.stringify(box.data), 'application/json'); };
+$('restoreBtn').onclick = function () { $('restoreFile').click(); };
+$('restoreFile').onchange = function () { if (this.files[0]) restore(this.files[0]); this.value = ''; };
+$('revert').onclick = function () {
+  if (!confirm('Go back to the data stored in this page file?')) return;
+  box = { base: SEED.stamp, dirty: false, data: copy(SEED) }; persist(); load();
+};
+function go(id) {
+  state.open = id; state.mode = ''; state.dirty = false;
+  render(); window.scrollTo(0, 0);
+}
+function setMode(mode) {
+  if (!discardOk()) return;
+  state.mode = mode; state.dirty = false; render();
+}
+$('shows').onclick = function (e) {
+  var card = e.target.closest('.show');
+  if (card) go(card.getAttribute('data-id'));
+};
+$('back').onclick = function () { if (discardOk()) go(''); };
+$('editCounts').onclick = function () { setMode('counts'); };
+$('editCats').onclick = function () { setMode('cats'); };
+$('close').onclick = function () { setMode(''); };
+$('editTable').oninput = function (e) {
+  state.dirty = true;
+  if (e.target.className === 'mode') {
+    var tr = e.target.closest('tr'), live = e.target.value === 'live';
+    tr.querySelector('.count').disabled = live;
+    tr.querySelector('.url').disabled = !live;
+    tr.querySelector('.tab').disabled = !live;
+  }
+};
+$('editTable').onclick = function (e) {
+  if (e.target.classList.contains('drop')) { state.dirty = true; e.target.closest('tr').remove(); }
+};
+$('addCat').onclick = function () {
+  state.dirty = true;
+  var body = $('editTable').querySelector('tbody');
+  body.insertAdjacentHTML('beforeend', catRow({ id: '', group: 'Domestic', name: '', focus: '' }));
+  body.lastElementChild.querySelector('.name').focus();
+};
+$('add').onclick = function () {
+  var name = $('newName').value.trim();
+  if (!name) return toast('Enter an event name.', true);
+  var b = this; b.disabled = true;
+  call('addEvent', name, $('copyFrom').value).then(function (id) {
+    $('newName').value = '';
+    return load().then(function () { go(id); toast('Event added'); });
+  }).catch(fail).then(function () { b.disabled = false; });
+};
+$('rename').onclick = function () {
+  var name = prompt('New name', current().name);
+  if (name && discardOk()) act(this, call('renameEvent', state.open, name), 'Renamed');
+};
+$('remove').onclick = function () {
+  if (confirm('Delete "' + current().name + '" with its categories and counts?')) {
+    act(this, call('deleteEvent', state.open), 'Event deleted');
+  }
+};
+function entry(tr, id, v) {
+  var e = { categoryId: id, mode: v('.mode'), manual: v('.count'), url: v('.url'), tab: v('.tab') };
+  var box = tr.querySelector('.count');
+  // only used for categories with shows; untouched boxes are left alone
+  if (box.value !== box.defaultValue || box.validity.badInput) e.total = box.value;
+  return e;
+}
+$('save').onclick = function () {
+  var cats = state.mode === 'cats';
+  var list = [].map.call($('editTable').querySelectorAll('tbody tr'), function (tr) {
+    var v = function (c) { return tr.querySelector(c).value; };
+    var id = tr.getAttribute('data-cat');
+    return cats
+      ? { id: id, group: v('.region'), name: v('.name'), focus: v('.focusin') }
+      : entry(tr, id, v);
+  });
+  act(this, call(cats ? 'saveCategories' : 'saveEntries', state.open, list), 'Saved');
+};
+$('export').onclick = function () {
+  var ev = state.data && current();
+  if (!ev) return;
+  var q = function (v) {
+    v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  };
+  var rows = [['Region', 'Category', 'Focus / Sectors', 'Shows', 'Count']];
+  REGIONS.forEach(function (g) {
+    inRegion(ev, g).forEach(function (c) { rows.push([g, c.name, c.focus, showsIn(ev, c.id).length, cellCount(ev, c.id)]); });
+  });
+  rows.push(['', 'Grand total', '', showTotal(ev), total(ev)]);
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv' }));
+  a.download = ev.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() + ' counts.csv';
+  a.click();
+};
+window.onbeforeunload = function () { return state.dirty || state.catDirty ? true : undefined; };
+/* ---------- shows in a category ---------- */
+function showRow(x) {
+  return '<tr data-show="' + esc(x.id) + '"><td><input class="sname" maxlength="120" value="' + esc(x.name) + '" placeholder="Show / data name" aria-label="Show name"></td>' +
+    '<td><input class="scount" type="number" min="0" step="1" value="' + x.count + '" aria-label="Data count"></td>' +
+    '<td><button type="button" class="danger drop">Remove</button></td></tr>';
+}
+function openCat(id) {
+  var ev = current(), isAdmin = state.role === 'admin';
+  var c = ev.categories.filter(function (k) { return k.id === id; })[0];
+  if (!c) return;
+  var list = showsIn(ev, id);
+  state.cat = id; state.catDirty = false;
+  $('catTitle').textContent = c.name;
+  $('catInfo').textContent = c.group + ' \u00b7 ' + list.length + (list.length === 1 ? ' show' : ' shows') + ' \u00b7 ' + fmt(cellCount(ev, id)) + ' records' +
+    (isAdmin ? '' : c.focus ? ' \u00b7 ' + c.focus : '');
+  $('focusBox').hidden = !isAdmin; $('catFocus').value = c.focus;
+  $('saveShows').hidden = !isAdmin; $('addShow').hidden = !isAdmin;
+  var head = '<thead><tr><th>Show / data name</th><th' + (isAdmin ? '' : ' class="n"') + '>Count</th>' + (isAdmin ? '<th></th>' : '') + '</tr></thead>';
+  $('showTable').innerHTML = head + '<tbody>' + list.map(function (x) {
+    return isAdmin ? showRow(x) : '<tr><td>' + esc(x.name) + '</td><td class="n">' + fmt(x.count) + '</td></tr>';
+  }).join('') + (!list.length && !isAdmin ? '<tr><td colspan="2" class="focus">No shows added yet.</td></tr>' : '') + '</tbody>';
+  $('catBox').hidden = false;
+}
+function closeCat() {
+  if (state.catDirty && !confirm('Discard unsaved changes?')) return;
+  state.catDirty = false; $('catBox').hidden = true;
+}
+$('tables').onclick = function (e) {
+  var b = e.target.closest('.link');
+  if (b) openCat(b.getAttribute('data-cat'));
+};
+$('closeCat').onclick = closeCat;
+$('catFocus').oninput = $('showTable').oninput = function () { state.catDirty = true; };
+$('showTable').onclick = function (e) {
+  if (e.target.classList.contains('drop')) { state.catDirty = true; e.target.closest('tr').remove(); }
+};
+$('addShow').onclick = function () {
+  state.catDirty = true;
+  var body = $('showTable').querySelector('tbody');
+  body.insertAdjacentHTML('beforeend', showRow({ id: '', name: '', count: 0 }));
+  body.lastElementChild.querySelector('.sname').focus();
+};
+$('saveShows').onclick = function () {
+  var list = [].map.call($('showTable').querySelectorAll('tbody tr'), function (tr) {
+    return { id: tr.getAttribute('data-show'), name: tr.querySelector('.sname').value, count: tr.querySelector('.scount').value };
+  });
+  var b = this; b.disabled = true;
+  call('saveShows', state.open, state.cat, $('catFocus').value, list).then(function () {
+    state.catDirty = false;
+    return load().then(function () { $('catBox').hidden = true; toast('Saved'); });
+  }).catch(fail).then(function () { b.disabled = false; });
+};
+$('newCat').onclick = function () {
+  setMode('cats');
+  if (state.mode === 'cats') { $('addCat').click(); $('editor').scrollIntoView(); }
+};
+
+/* ---------- Excel upload ---------- */
+var tidy = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+
+/** Reads every tab that has a name column and a "Category" column. */
+function parseBook(book) {
+  var out = [], index = {}, skipped = [];
+  book.SheetNames.forEach(function (tab) {
+    var rows = XLSX.utils.sheet_to_json(book.Sheets[tab], { header: 1, defval: '' });
+    var head = -1, cat, name, count;
+    for (var i = 0; i < Math.min(rows.length, 10) && head < 0; i++) {
+      var h = Array.from(rows[i], function (v) { return tidy(v).toLowerCase(); });
+      var find = function (re) { for (var j = 0; j < h.length; j++) if (j !== cat && re.test(h[j])) return j; return -1; };
+      cat = -1; cat = find(/category/);
+      if (cat < 0) continue;
+      name = find(/show.*name|data name/);
+      if (name < 0) name = find(/name|show/);
+      count = find(/count of company|^(data )?count$|records|total/);
+      if (count < 0) count = find(/count/);
+      if (name >= 0 && count >= 0) head = i;
+    }
+    if (head < 0) { skipped.push('tab "' + tab + '"'); return; }
+    rows.slice(head + 1).forEach(function (r, i) {
+      var n = tidy(r[name]), c = tidy(r[cat]), raw = tidy(r[count]).replace(/,/g, '');
+      if (!n || /^(grand )?total$/i.test(n)) return;
+      var v = Number(raw);
+      if (!c || raw === '' || !(v >= 0) || Math.floor(v) !== v) { skipped.push(tab + ' row ' + (head + i + 2)); return; }
+      var region = /^international/i.test(c) || (!/^domestic/i.test(c) && /international/i.test(tab)) ? 'International' : 'Domestic';
+      var key = c.toLowerCase() + '|' + n.toLowerCase();
+      if (index[key]) index[key].count += v;
+      else out.push(index[key] = { region: region, category: c, name: n, count: v });
+    });
+  });
+  return { rows: out, skipped: skipped };
+}
+
+function preview(result) {
+  var ev = current(), known = {}, fresh = {};
+  ev.categories.forEach(function (c) { known[c.name.toLowerCase()] = true; });
+  state.pending = result.rows;
+  result.rows.forEach(function (x) { if (!known[x.category.toLowerCase()]) fresh[x.category] = true; });
+  var sum = result.rows.reduce(function (s, x) { return s + x.count; }, 0);
+  var info = result.rows.length + ' shows \u00b7 ' + fmt(sum) + ' records, going into "' + ev.name + '".';
+  if (Object.keys(fresh).length) info += ' New categories: ' + Object.keys(fresh).join(', ') + '.';
+  if (result.skipped.length) info += ' Skipped: ' + result.skipped.join(', ') + '.';
+  $('importInfo').textContent = info;
+  $('importTable').innerHTML = '<thead><tr><th>Show / data name</th><th>Category</th><th class="n">Count</th></tr></thead><tbody>' +
+    result.rows.map(function (x) {
+      return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.category) + '</td><td class="n">' + fmt(x.count) + '</td></tr>';
+    }).join('') + '</tbody>';
+  $('importBox').hidden = false;
+}
+
+$('upload').onclick = function () {
+  if (!window.XLSX) return toast('The Excel reader did not load. Check your internet and reload.', true);
+  if (discardOk()) { state.mode = ''; state.dirty = false; render(); $('file').click(); }
+};
+$('file').onchange = function () {
+  var file = this.files[0];
+  this.value = '';
+  if (!file) return;
+  if (file.size > 5e6) return toast('File is larger than 5 MB.', true);
+  file.arrayBuffer().then(function (buf) {
+    var result = parseBook(XLSX.read(buf, { type: 'array' }));
+    if (!result.rows.length) return toast('No shows found. The file needs name, count and Category columns.', true);
+    preview(result);
+  }).catch(function () { toast('Could not read this file.', true); });
+};
+$('cancelImport').onclick = function () { $('importBox').hidden = true; };
+$('doImport').onclick = function () {
+  var b = this; b.disabled = true;
+  call('importShows', state.open, state.pending).then(function (r) {
+    return load().then(function () {
+      $('importBox').hidden = true;
+      toast(r.added + ' added, ' + r.updated + ' updated');
+    });
+  }).catch(fail).then(function () { b.disabled = false; });
+};
+
+setInterval(function () { if (!document.hidden && !state.dirty) load(); }, 60000);
+window.addEventListener('storage', function (e) {
+  if (e.key === KEY && e.newValue) { box = JSON.parse(e.newValue); state.data = snapshot(); render(); }
+});
+
+load();
+</script>
+</body>
+</html>
